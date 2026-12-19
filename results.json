@@ -1,0 +1,137 @@
+{
+  "model": "MOCK (rule-based simulator, not an LLM)",
+  "data": "synthetic tasks (arithmetic/sentiment/extraction/format)",
+  "n_tasks": 160,
+  "variants": {
+    "zero_shot": {
+      "exact_match": {
+        "mean": 0.7438,
+        "ci_low": 0.675,
+        "ci_high": 0.8125,
+        "n": 160
+      },
+      "rubric": {
+        "mean": 0.8688,
+        "ci_low": 0.8275,
+        "ci_high": 0.9062,
+        "n": 160
+      },
+      "exact_match_by_family": {
+        "arithmetic": 0.625,
+        "extraction": 0.7,
+        "format": 0.85,
+        "sentiment": 0.8
+      }
+    },
+    "few_shot": {
+      "exact_match": {
+        "mean": 0.8313,
+        "ci_low": 0.775,
+        "ci_high": 0.8875,
+        "n": 160
+      },
+      "rubric": {
+        "mean": 0.8988,
+        "ci_low": 0.8613,
+        "ci_high": 0.9325,
+        "n": 160
+      },
+      "exact_match_by_family": {
+        "arithmetic": 0.7,
+        "extraction": 0.7,
+        "format": 1.0,
+        "sentiment": 0.925
+      }
+    },
+    "step_by_step": {
+      "exact_match": {
+        "mean": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "n": 160
+      },
+      "rubric": {
+        "mean": 0.8988,
+        "ci_low": 0.8613,
+        "ci_high": 0.9325,
+        "n": 160
+      },
+      "exact_match_by_family": {
+        "arithmetic": 0.0,
+        "extraction": 0.0,
+        "format": 0.0,
+        "sentiment": 0.0
+      }
+    },
+    "format_reminder": {
+      "exact_match": {
+        "mean": 0.8125,
+        "ci_low": 0.75,
+        "ci_high": 0.875,
+        "n": 160
+      },
+      "rubric": {
+        "mean": 0.8912,
+        "ci_low": 0.8538,
+        "ci_high": 0.925,
+        "n": 160
+      },
+      "exact_match_by_family": {
+        "arithmetic": 0.625,
+        "extraction": 0.775,
+        "format": 0.975,
+        "sentiment": 0.875
+      }
+    },
+    "few_shot_plus_format": {
+      "exact_match": {
+        "mean": 0.9062,
+        "ci_low": 0.8625,
+        "ci_high": 0.95,
+        "n": 160
+      },
+      "rubric": {
+        "mean": 0.9437,
+        "ci_low": 0.9137,
+        "ci_high": 0.97,
+        "n": 160
+      },
+      "exact_match_by_family": {
+        "arithmetic": 0.875,
+        "extraction": 0.875,
+        "format": 1.0,
+        "sentiment": 0.875
+      }
+    }
+  },
+  "paired_exact_match_difference_vs_zero_shot": {
+    "few_shot": {
+      "mean": 0.0875,
+      "ci_low": 0.0,
+      "ci_high": 0.1812,
+      "n": 160,
+      "significant": false
+    },
+    "step_by_step": {
+      "mean": -0.7438,
+      "ci_low": -0.8125,
+      "ci_high": -0.675,
+      "n": 160,
+      "significant": true
+    },
+    "format_reminder": {
+      "mean": 0.0688,
+      "ci_low": -0.0125,
+      "ci_high": 0.15,
+      "n": 160,
+      "significant": false
+    },
+    "few_shot_plus_format": {
+      "mean": 0.1625,
+      "ci_low": 0.0875,
+      "ci_high": 0.2437,
+      "n": 160,
+      "significant": true
+    }
+  }
+}
