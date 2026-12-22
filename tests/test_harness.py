@@ -59,5 +59,45 @@ class TestMockModel(unittest.TestCase):
             self.assertTrue(task.expected)
 
 
+
+
+class TestSecurityHardening(unittest.TestCase):
+    def test_template_rejects_attribute_and_index_access(self):
+        registry = PromptRegistry()
+        for bad in ["{instruction.__class__}", "{instruction[0]}",
+                    "{other}", "{instruction!r}", "{instruction:>10}",
+                    "no placeholder"]:
+            with self.assertRaises(ValueError, msg=bad):
+                registry.register(PromptVariant("bad", bad))
+        # Direct render is guarded too, plain template still works.
+        with self.assertRaises(ValueError):
+            PromptVariant("x", "{instruction.__dict__}").render("hi")
+        self.assertEqual(
+            PromptVariant("ok", "Do {{this}}: {instruction}").render("x"),
+            "Do {this}: x")
+
+    def test_regex_redos_guards(self):
+        for bad in [r"(a+)+$", r"(a*)*", r"(\w+\s?)*$", r"(a|aa)+$",
+                    "a" * 501]:
+            with self.assertRaises(ValueError, msg=bad):
+                regex_score("aaaaaaaaaaaaaaaaaaaaaaaaaaaa!", bad)
+        with self.assertRaises(ValueError):
+            regex_score("x" * 10_001, "x")
+        self.assertEqual(regex_score("RESULT: ALPHA", r"^RESULT: [A-Z]+$"), 1.0)
+        self.assertEqual(regex_score("abc123", r"[a-z]+[0-9]+"), 1.0)
+
+    def test_bootstrap_bounds_validation(self):
+        for kwargs in [dict(n_resamples=0), dict(n_resamples=-1),
+                       dict(n_resamples=100_001), dict(n_resamples=1.5),
+                       dict(alpha=0), dict(alpha=1), dict(alpha=float("nan"))]:
+            with self.assertRaises(ValueError, msg=str(kwargs)):
+                bootstrap_ci([1.0, 0.0], **kwargs)
+        with self.assertRaises(ValueError):
+            bootstrap_ci([float("inf")])
+        with self.assertRaises(ValueError):
+            paired_difference_ci([1.0], [1.0, 0.0])
+        self.assertEqual(bootstrap_ci([], n_resamples=10)["n"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
