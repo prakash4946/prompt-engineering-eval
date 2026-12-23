@@ -15,6 +15,7 @@ import hashlib
 import math
 import random
 import re
+import string
 from dataclasses import dataclass, field
 
 # ------------------------------------------------------------ registry
@@ -25,7 +26,28 @@ class PromptVariant:
     description: str = ""
 
     def render(self, instruction: str) -> str:
+        validate_template(self.template)
         return self.template.format(instruction=instruction)
+
+
+def validate_template(template: str) -> None:
+    """Allow only plain {instruction}; reject attribute/index access.
+
+    str.format field access like {instruction.__class__} or
+    {instruction[0]} can leak object internals, so any other field,
+    conversion, or format spec is refused.
+    """
+    fields = list(string.Formatter().parse(template))
+    names = [name for _lit, name, _spec, _conv in fields if name is not None]
+    if "instruction" not in names:
+        raise ValueError("template must contain {instruction}")
+    for _lit, name, spec, conversion in fields:
+        if name is None:
+            continue
+        if name != "instruction" or conversion is not None or spec:
+            raise ValueError(
+                "template may only use plain {instruction}; "
+                f"got field {name!r}")
 
 
 class PromptRegistry:
@@ -33,8 +55,7 @@ class PromptRegistry:
         self._variants: dict[str, PromptVariant] = {}
 
     def register(self, variant: PromptVariant) -> None:
-        if "{instruction}" not in variant.template:
-            raise ValueError("template must contain {instruction}")
+        validate_template(variant.template)
         self._variants[variant.name] = variant
 
     def get(self, name: str) -> PromptVariant:
@@ -108,7 +129,7 @@ class MockModel:
         self.name = name
 
     def _draw(self, variant: str, task_id: str) -> float:
-        digest = hashlib.md5(f"{self.name}|{variant}|{task_id}".encode()).digest()
+        digest = hashlib.md5(f"{self.name}|{variant}|{task_id}".encode(), usedforsecurity=False).digest()
         return int.from_bytes(digest[:8], "little") / 2 ** 64
 
     def _features(self, prompt: str) -> set[str]:
@@ -157,7 +178,29 @@ def exact_match(output: str, expected: str) -> float:
     return float(_normalise(output) == _normalise(expected))
 
 
+MAX_REGEX_PATTERN_CHARS = 500
+MAX_REGEX_OUTPUT_CHARS = 10_000
+# Nested quantifiers such as (a+)+ / (a*)* / (\w+\s?)* are the classic
+# catastrophic-backtracking (ReDoS) shape; also reject quantified groups
+# containing alternation with a quantifier, e.g. (a|aa)+.
+_NESTED_QUANTIFIER = re.compile(
+    r"\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,?\d*\})"
+    r"(?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d+,?\d*\})")
+_ALT_QUANTIFIER = re.compile(
+    r"\((?:[^()\\]|\\.)*\|(?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d+,?\d*\})")
+
+
 def regex_score(output: str, pattern: str) -> float:
+    """Regex scorer with ReDoS guards (length caps + nested quantifiers)."""
+    if len(pattern) > MAX_REGEX_PATTERN_CHARS:
+        raise ValueError(
+            f"regex pattern too long ({len(pattern)} > {MAX_REGEX_PATTERN_CHARS})")
+    if len(output) > MAX_REGEX_OUTPUT_CHARS:
+        raise ValueError(
+            f"output too long to score ({len(output)} > {MAX_REGEX_OUTPUT_CHARS})")
+    if _NESTED_QUANTIFIER.search(pattern) or _ALT_QUANTIFIER.search(pattern):
+        raise ValueError("regex pattern rejected: nested/ambiguous quantifier "
+                         "(catastrophic-backtracking risk)")
     return float(re.search(pattern, output, flags=re.IGNORECASE) is not None)
 
 
@@ -181,6 +224,15 @@ SCORERS = {"exact_match": exact_match, "rubric": rubric_score}
 def bootstrap_ci(scores: list[float], n_resamples: int = 2000,
                  seed: int = 0, alpha: float = 0.05) -> dict:
     """Percentile bootstrap CI for the mean score."""
+    if isinstance(n_resamples, bool) or not isinstance(n_resamples, int) \
+            or not 1 <= n_resamples <= 100_000:
+        raise ValueError("n_resamples must be an int in [1, 100000]")
+    if not math.isfinite(alpha) or not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be finite and in (0, 1)")
+    if len(scores) > 100_000:
+        raise ValueError("too many scores (limit 100000)")
+    if any(not math.isfinite(x) for x in scores):
+        raise ValueError("scores must be finite")
     if not scores:
         return {"mean": 0.0, "ci_low": 0.0, "ci_high": 0.0, "n": 0}
     rng = random.Random(seed)
@@ -198,6 +250,8 @@ def bootstrap_ci(scores: list[float], n_resamples: int = 2000,
 def paired_difference_ci(scores_a: list[float], scores_b: list[float],
                          n_resamples: int = 2000, seed: int = 1) -> dict:
     """Bootstrap CI for mean(a - b) on paired tasks."""
+    if len(scores_a) != len(scores_b):
+        raise ValueError("paired scores must have equal length")
     diffs = [a - b for a, b in zip(scores_a, scores_b)]
     result = bootstrap_ci(diffs, n_resamples=n_resamples, seed=seed)
     result["significant"] = bool(result["ci_low"] > 0 or result["ci_high"] < 0)
